@@ -49,6 +49,12 @@ export function todayIn(timezone: string, now = new Date()): string {
 }
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toLocaleString("en-US");
+/** Quantity for display: whole numbers for things you count, one decimal for weights and volumes. */
+const MEASURED = /^(kg|g|l|ml|lb|oz|gal)$/i;
+const fmtQ = (n: number, unit: string) => (MEASURED.test(unit) ? fmt(n) : Math.floor(n + 1e-9).toLocaleString("en-US"));
+/** "Thu, Jan 7" from YYYY-MM-DD. */
+export const fmtDay = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const key = (itemId: string, locationId: string) => `${itemId}|${locationId}`;
 
 export interface ReorderLine {
@@ -78,7 +84,7 @@ export interface ReorderPayload {
 export interface TransferPayload {
   fromLocationId: string;
   toLocationId: string;
-  lines: Array<{ itemId: string; itemName: string; qty: number; baseUnit: string }>;
+  lines: Array<{ itemId: string; itemName: string; qty: number; baseUnit: string; reason?: string }>;
 }
 
 interface Suggestion {
@@ -98,6 +104,8 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
   const bufferDays = settings.stormBufferEnabled === false ? 0 : (settings.stormBufferDays ?? 0);
   const expiryDays = settings.expiryWarningDays ?? 14;
   const historyFrom = addDays(today, -7 * 12);
+  const moneyFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: tenant.currency || "PHP", maximumFractionDigits: 0 });
+  const money = (n: number) => (n < 0 ? `-${moneyFmt.format(-n)}` : moneyFmt.format(n));
 
   // ---- Load what we need ----
   const levels = await tx
@@ -112,6 +120,7 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
       unitCost: itemsTable.unitCost,
       supplierId: itemsTable.defaultSupplierId,
       locationName: locationsTable.name,
+      locationKind: locationsTable.kind,
       propertyId: locationsTable.propertyId,
       propertyName: propertiesTable.name,
     })
@@ -179,10 +188,10 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
     if (nextRun) {
       const leadDays = Math.max(1, daysBetween(today, nextRun.arrivesOn));
       const coverDays = runAfter ? Math.max(1, daysBetween(nextRun.arrivesOn, runAfter.arrivesOn)) : 7;
-      return { leadDays, coverDays, runId: nextRun.id, expectedOn: nextRun.arrivesOn, label: `${nextRun.name} arriving ${nextRun.arrivesOn}` };
+      return { leadDays, coverDays, runId: nextRun.id, expectedOn: nextRun.arrivesOn, label: `${nextRun.name} arrives ${fmtDay(nextRun.arrivesOn)}` };
     }
     const lead = (supplierId && suppliers.get(supplierId)?.leadTimeDays) || 3;
-    return { leadDays: lead, coverDays: 7, runId: null, expectedOn: addDays(today, lead), label: `supplier lead time of ${lead} days` };
+    return { leadDays: lead, coverDays: 7, runId: null, expectedOn: addDays(today, lead), label: `delivery arrives (${lead}-day lead time)` };
   };
 
   const statsFor = new Map<string, ReturnType<typeof usageStats>>();
@@ -234,6 +243,9 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
         Math.floor(avail),
       );
       if (amount < 1) continue;
+      // A move has to be worth the trip: from a store or warehouse any amount helps,
+      // from another outlet only when it covers a good part of the need.
+      if (amount < (src.locationKind === "store" ? Math.max(1, r.needed * 0.1) : Math.max(2, r.needed * 0.25))) continue;
       spare.set(key(src.itemId, src.locationId), avail - amount);
       stillNeeded -= amount;
       const tk = `${src.locationId}|${l.locationId}`;
@@ -252,10 +264,9 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
           propertyId: l.propertyId,
           reasons: [],
         };
-      group.lines.push({ itemId: l.itemId, itemName: l.itemName, qty: amount, baseUnit: l.baseUnit });
-      group.reasons.push(
-        `${l.itemName}: ${fmt(l.onHand)} on hand here, needs about ${fmt(r.needed)} more before the ${t.label}; ${group.from} has ${fmt(avail)} above its par of ${fmt(src.parLevel ?? 0)}.`,
-      );
+      const reason = `${fmt(l.onHand)} on hand at ${l.locationName}, needs about ${fmt(r.needed)} more before the ${t.label}; ${src.locationName} has ${fmt(avail)} spare above its par of ${fmt(src.parLevel ?? 0)}`;
+      group.lines.push({ itemId: l.itemId, itemName: l.itemName, qty: amount, baseUnit: l.baseUnit, reason });
+      group.reasons.push(`${l.itemName}: ${reason}.`);
       transferGroups.set(tk, group);
     }
     if (stillNeeded < 0.0005) continue;
@@ -362,15 +373,15 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
     const willUse = (stats?.avgDaily ?? 0) * Math.max(0, daysLeft);
     const atRisk = Math.max(0, lot.qty - willUse);
     const expired = daysLeft < 0;
-    if (!expired && atRisk < 0.5) continue; // normal usage will use it up in time
+    if (!expired && (MEASURED.test(lot.baseUnit) ? atRisk < 0.5 : atRisk < 1)) continue; // normal usage will use it up in time
     const elsewhere = levels
       .filter((o) => o.itemId === lot.itemId && o.locationId !== lot.locationId && (statsFor.get(key(o.itemId, o.locationId))?.avgDaily ?? 0) > (stats?.avgDaily ?? 0))
       .sort((a, b) => (statsFor.get(key(b.itemId, b.locationId))?.avgDaily ?? 0) - (statsFor.get(key(a.itemId, a.locationId))?.avgDaily ?? 0))[0];
     out.push({
       type: "expiry",
       title: expired
-        ? `${fmt(lot.qty)} ${lot.baseUnit} ${lot.itemName} expired on ${lot.expiresOn} (${lot.propertyName})`
-        : `${fmt(atRisk)} ${lot.baseUnit} ${lot.itemName} may expire unused by ${lot.expiresOn} (${lot.propertyName})`,
+        ? `${fmtQ(lot.qty, lot.baseUnit)} ${lot.baseUnit} ${lot.itemName} expired on ${fmtDay(lot.expiresOn!)} (${lot.propertyName})`
+        : `${fmtQ(atRisk, lot.baseUnit)} ${lot.baseUnit} ${lot.itemName} may expire unused by ${fmtDay(lot.expiresOn!)} (${lot.propertyName})`,
       reasoning: expired
         ? `Lot ${lot.lotCode ?? "(no code)"} at ${lot.locationName} is past its date. Record it as waste if it can't be used.`
         : `${fmt(lot.qty)} on hand in lot ${lot.lotCode ?? "(no code)"}, ${daysLeft} days left, and ${lot.locationName} uses about ${fmt(stats?.avgDaily ?? 0)}/day.` +
@@ -405,7 +416,7 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
     out.push({
       type: "anomaly",
       title: `Waste of ${l.itemName} is up at ${l.propertyName} · ${l.locationName}`,
-      reasoning: `${fmt(last)} ${l.baseUnit} wasted in the last 7 days, against about ${fmt(avg)} a week over the 4 weeks before (worth about ${fmt(last * l.unitCost)}). Check storage, prep amounts or dates.`,
+      reasoning: `${fmt(last)} ${l.baseUnit} wasted in the last 7 days, against about ${fmt(avg)} a week over the 4 weeks before (worth about ${money(last * l.unitCost)}). Check storage, prep amounts or dates.`,
       payload: { kind: "waste_spike", itemId: l.itemId, locationId: l.locationId, lastWeek: last, priorWeeks: prior },
       propertyId: l.propertyId,
     });
@@ -433,7 +444,7 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
     out.push({
       type: "anomaly",
       title: `Count difference on ${l.itemName} at ${l.propertyName} · ${l.locationName}`,
-      reasoning: `Expected ${fmt(meta.expected)}, counted ${fmt(meta.counted)} (${diff > 0 ? "+" : ""}${fmt(diff)} ${l.baseUnit}, worth about ${fmt(diff * l.unitCost)}). That is more than 3 days of normal use. Check for unrecorded issues, transfers or receipts.`,
+      reasoning: `Expected ${fmt(meta.expected)}, counted ${fmt(meta.counted)} (${diff > 0 ? "+" : ""}${fmt(diff)} ${l.baseUnit}, worth about ${money(diff * l.unitCost)}). That is more than 3 days of normal use. Check for unrecorded issues, transfers or receipts.`,
       payload: { kind: "count_variance", itemId: c.itemId, locationId: c.locationId, expected: meta.expected, counted: meta.counted },
       propertyId: l.propertyId,
     });

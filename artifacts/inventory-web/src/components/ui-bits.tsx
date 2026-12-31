@@ -30,7 +30,7 @@ export function StatCard({ label, value, hint, tone }: { label: string; value: R
     <Card>
       <CardContent className="p-4">
         <p className="text-xs text-muted-foreground uppercase tracking-wide">{label}</p>
-        <p className={`text-2xl font-bold mt-1 ${color}`}>{value}</p>
+        <p className={`text-lg sm:text-2xl font-bold mt-1 break-words tabular-nums ${color}`}>{value}</p>
         {hint && <p className="text-xs text-muted-foreground mt-1">{hint}</p>}
       </CardContent>
     </Card>

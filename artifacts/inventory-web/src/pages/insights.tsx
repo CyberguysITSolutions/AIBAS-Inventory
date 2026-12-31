@@ -45,7 +45,17 @@ function SuggestionCard({ s }: { s: Suggestion }) {
     <Card>
       <CardContent className="p-4 space-y-2">
         <p className="font-medium">{s.title}</p>
-        {s.type === "reorder" && s.payload.lines ? (
+        {s.type === "transfer" && s.payload.lines ? (
+          <ul className="text-sm space-y-1">
+            {s.payload.lines.map((l, i) => (
+              <li key={i}>
+                <span className="font-medium">{formatQty(l.qty, l.baseUnit)}</span> {l.itemName}
+                {l.reason && <div className="text-xs text-muted-foreground">{l.reason}</div>}
+              </li>
+            ))}
+            <li className="text-xs text-muted-foreground pt-1">Moving it saves buying and shipping it.</li>
+          </ul>
+        ) : s.type === "reorder" && s.payload.lines ? (
           <ul className="text-sm space-y-1">
             {s.payload.lines.map((l, i) => (
               <li key={i}>
