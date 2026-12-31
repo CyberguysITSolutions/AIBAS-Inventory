@@ -2,7 +2,7 @@ import { useState, type ComponentType } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Boxes, Building2, ClipboardList, FileClock, Home, LogOut, Menu, Package, Settings, ShieldCheck, Ship, Trash2,
-  Truck, Users, Warehouse, ArrowLeftRight, ClipboardCheck, ShoppingCart, Sparkles, CalendarDays, Repeat,
+  Truck, Users, Warehouse, FileUp, ArrowLeftRight, ClipboardCheck, ShoppingCart, Sparkles, CalendarDays, Repeat,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
       { href: "/setup/suppliers", icon: Boxes, label: "Suppliers" },
       { href: "/setup/planning", icon: CalendarDays, label: "Supply runs & events" },
       { href: "/adjust", icon: Repeat, label: "Opening stock & adjustments", cap: "adjust" },
+      { href: "/setup/import", icon: FileUp, label: "Import from CSV", cap: "catalog" },
     ],
   },
   {
@@ -53,7 +54,8 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
 
 /** Pages that exist in this build; others appear as they ship. */
 export const AVAILABLE = new Set([
-  "/", "/stock", "/issue", "/setup/properties", "/setup/items", "/setup/suppliers", "/setup/planning", "/adjust",
+  "/", "/stock", "/issue", "/receive", "/transfers", "/counts", "/purchase-orders", "/insights",
+  "/setup/properties", "/setup/items", "/setup/suppliers", "/setup/planning", "/adjust", "/setup/import",
   "/admin/users", "/admin/settings", "/admin/audit",
 ]);
 

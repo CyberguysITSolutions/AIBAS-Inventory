@@ -1,14 +1,14 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { AlertTriangle, CalendarClock, Ship } from "lucide-react";
+import { AlertTriangle, CalendarClock, Ship, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui-bits";
 import { useSession } from "@/lib/session";
 import { formatDate, formatMoney, formatQty } from "@/lib/format";
-import type { StockRow } from "@/lib/types";
+import type { Briefing, DashboardStats, StockRow } from "@/lib/types";
 
 interface Lot { lotId: string; itemName: string; baseUnit: string; propertyName: string; locationName: string; expiresOn: string; qty: number }
 interface SupplyRun { id: string; name: string; departsOn: string; arrivesOn: string }
@@ -21,6 +21,20 @@ export default function Dashboard() {
   const lots = useQuery<Lot[]>({ queryKey: ["/stock/lots?within=14"] });
   const runs = useQuery<SupplyRun[]>({ queryKey: ["/supply-runs?upcoming=1"] });
   const events = useQuery<DemandEvent[]>({ queryKey: ["/events?upcoming=1"] });
+  const stats = useQuery<DashboardStats>({ queryKey: ["/dashboard"] });
+  const brief = useQuery<Briefing>({ queryKey: ["/briefing"] });
+  const b = brief.data;
+  const todo = b
+    ? [
+        b.approvals.purchaseOrders && { href: "/purchase-orders", text: `${b.approvals.purchaseOrders} purchase order${b.approvals.purchaseOrders === 1 ? "" : "s"} to approve` },
+        b.approvals.transfers && { href: "/transfers", text: `${b.approvals.transfers} transfer request${b.approvals.transfers === 1 ? "" : "s"} to approve` },
+        b.approvals.inTransitToYou && { href: "/transfers", text: `${b.approvals.inTransitToYou} transfer${b.approvals.inTransitToYou === 1 ? "" : "s"} on the way to you` },
+        b.approvals.counts && { href: "/counts", text: `${b.approvals.counts} count${b.approvals.counts === 1 ? "" : "s"} to approve` },
+        b.arriving.length && { href: "/receive", text: `${b.arriving.length} deliver${b.arriving.length === 1 ? "y" : "ies"} due in the next 3 days` },
+        b.suggestions.reorder + b.suggestions.transfer && { href: "/insights", text: `${b.suggestions.reorder} reorder and ${b.suggestions.transfer} transfer suggestion${b.suggestions.reorder + b.suggestions.transfer === 1 ? "" : "s"}` },
+        b.suggestions.expiry + b.suggestions.anomaly && { href: "/insights", text: `${b.suggestions.expiry + b.suggestions.anomaly} expiry or unusual-activity alert${b.suggestions.expiry + b.suggestions.anomaly === 1 ? "" : "s"}` },
+      ].filter((x): x is { href: string; text: string } => Boolean(x))
+    : [];
 
   const byProperty = useMemo(() => {
     const map = new Map<string, { value: number; low: number }>();
@@ -44,6 +58,25 @@ export default function Dashboard() {
           <StatCard label="Low stock lines" value={low.length} tone={low.length ? "bad" : "good"} />
           <StatCard label="Expiring in 14 days" value={lots.data?.length ?? 0} tone={lots.data?.length ? "warn" : undefined} />
           <StatCard label="Next supply run" value={runs.data?.[0] ? formatDate(runs.data[0].arrivesOn) : "—"} hint={runs.data?.[0]?.name} />
+        </div>
+      )}
+      {todo.length > 0 && (
+        <Card className="border-primary/30">
+          <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Sparkles className="w-4 h-4 text-primary" /> Needs attention today</CardTitle></CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {todo.map((t) => <Link key={t.text} href={t.href} className="text-sm rounded-full border px-3 py-1 hover:bg-muted">{t.text}</Link>)}
+          </CardContent>
+        </Card>
+      )}
+      {stats.data && (
+        <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+          <StatCard label="Waste this month" value={formatMoney(stats.data.wasteThisMonth, currency)} tone={stats.data.wasteThisMonth ? "warn" : undefined}
+            hint={stats.data.wasteByProperty.sort((x, y) => y.value - x.value)[0]?.propertyName ? `Most at ${stats.data.wasteByProperty[0]!.propertyName}` : undefined} />
+          <StatCard label="Open purchase orders" value={Object.values(stats.data.purchaseOrders).reduce((n, p) => n + p.count, 0)}
+            hint={formatMoney(Object.values(stats.data.purchaseOrders).reduce((n, p) => n + p.total, 0), currency)} />
+          <StatCard label="Transfers in progress" value={Object.values(stats.data.transfers).reduce((n, v) => n + v, 0)} />
+          <StatCard label="Count differences (30 days)" value={stats.data.topVariances.length ? formatMoney(stats.data.topVariances.reduce((n, v) => n + v.value, 0), currency) : "—"}
+            tone={stats.data.topVariances.some((v) => v.value < 0) ? "bad" : undefined} hint={stats.data.topVariances[0] ? `Largest: ${stats.data.topVariances[0].itemName}` : undefined} />
         </div>
       )}
       <div className="grid gap-4 md:grid-cols-2">

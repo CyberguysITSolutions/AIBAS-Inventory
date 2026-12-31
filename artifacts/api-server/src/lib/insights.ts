@@ -191,6 +191,10 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
   const out: Suggestion[] = [];
   const spare = new Map(levels.map((l) => [key(l.itemId, l.locationId), l.parLevel == null ? 0 : Math.max(0, l.onHand - l.parLevel)]));
   const reorderGroups = new Map<string, ReorderPayload & { propertyId: string; reasons: string[] }>();
+  const transferGroups = new Map<
+    string,
+    TransferPayload & { from: string; to: string; sameProperty: boolean; fromShort: string; toShort: string; propertyName: string; propertyId: string; reasons: string[] }
+  >();
 
   for (const l of levels) {
     if (l.parLevel == null && l.reorderPoint == null) continue; // not planned here
@@ -232,21 +236,27 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
       if (amount < 1) continue;
       spare.set(key(src.itemId, src.locationId), avail - amount);
       stillNeeded -= amount;
-      const payload: TransferPayload = {
-        fromLocationId: src.locationId,
-        toLocationId: l.locationId,
-        lines: [{ itemId: l.itemId, itemName: l.itemName, qty: amount, baseUnit: l.baseUnit }],
-      };
-      out.push({
-        type: "transfer",
-        title:
-          src.propertyId === l.propertyId
-            ? `Move ${fmt(amount)} ${l.baseUnit} ${l.itemName} from ${src.locationName} to ${l.locationName} (${l.propertyName})`
-            : `Move ${fmt(amount)} ${l.baseUnit} ${l.itemName} from ${src.propertyName} to ${l.propertyName}`,
-        reasoning: `${l.propertyName} · ${l.locationName} has ${fmt(l.onHand)} and needs about ${fmt(r.needed)} more before the ${t.label}. ${src.propertyName} · ${src.locationName} has ${fmt(src.onHand)}, which is ${fmt(avail)} above its par of ${fmt(src.parLevel ?? 0)}. Moving it saves buying and shipping it.`,
-        payload,
-        propertyId: l.propertyId,
-      });
+      const tk = `${src.locationId}|${l.locationId}`;
+      const group =
+        transferGroups.get(tk) ??
+        {
+          fromLocationId: src.locationId,
+          toLocationId: l.locationId,
+          lines: [],
+          from: `${src.propertyName} · ${src.locationName}`,
+          to: `${l.propertyName} · ${l.locationName}`,
+          sameProperty: src.propertyId === l.propertyId,
+          fromShort: src.propertyId === l.propertyId ? src.locationName : src.propertyName,
+          toShort: src.propertyId === l.propertyId ? l.locationName : l.propertyName,
+          propertyName: l.propertyName,
+          propertyId: l.propertyId,
+          reasons: [],
+        };
+      group.lines.push({ itemId: l.itemId, itemName: l.itemName, qty: amount, baseUnit: l.baseUnit });
+      group.reasons.push(
+        `${l.itemName}: ${fmt(l.onHand)} on hand here, needs about ${fmt(r.needed)} more before the ${t.label}; ${group.from} has ${fmt(avail)} above its par of ${fmt(src.parLevel ?? 0)}.`,
+      );
+      transferGroups.set(tk, group);
     }
     if (stillNeeded < 0.0005) continue;
 
@@ -298,6 +308,18 @@ export async function refreshSuggestions(tx: Tx, now = new Date()) {
     });
     group.total = Math.round((group.total + packsToOrder * l.unitCost * packSize) * 100) / 100;
     reorderGroups.set(gk, group);
+  }
+
+  for (const g of transferGroups.values()) {
+    const payload: TransferPayload = { fromLocationId: g.fromLocationId, toLocationId: g.toLocationId, lines: g.lines };
+    const what = g.lines.length === 1 ? `${fmt(g.lines[0]!.qty)} ${g.lines[0]!.baseUnit} ${g.lines[0]!.itemName}` : `${g.lines.length} items`;
+    out.push({
+      type: "transfer",
+      title: `Move ${what} from ${g.fromShort} to ${g.toShort}${g.sameProperty ? ` (${g.propertyName})` : ""}`,
+      reasoning: `${g.reasons.join(" ")} Moving it saves buying and shipping it.`,
+      payload,
+      propertyId: g.propertyId,
+    });
   }
 
   for (const g of reorderGroups.values()) {

@@ -257,7 +257,8 @@ export async function seedDemo(): Promise<void> {
         let totalDaily = 0;
         for (const [lk, avg] of Object.entries(item.use) as Array<[Loc, number]>) {
           totalDaily += avg;
-          const par = Math.ceil((avg * 9) / item.pack[1]) * item.pack[1];
+          const parDays = item.expiry ? Math.min(12, Math.max(2, item.expiry - 2)) : 12;
+          const par = Math.ceil((avg * parDays) / item.pack[1]) * item.pack[1];
           const reorderPoint = Math.ceil(avg * 4);
           let onHand = par;
           movements.push({ itemId, locationId: loc[lk].id, qty: par, type: "adjust", reason: "Opening stock", unitCost: item.cost, source: "import", createdAt: at(start, 8) });
@@ -265,8 +266,8 @@ export async function seedDemo(): Promise<void> {
           for (let d = 0; d < HISTORY_DAYS; d++) {
             const day = addDays(start, d + 1);
             const wd = new Date(`${day}T00:00:00Z`).getUTCDay();
-            if (wd === 4 && d < HISTORY_DAYS - 2) {
-              // Barge day: top up to par in whole packs (the last delivery was a week ago for realism)
+            if (wd === 4) {
+              // Barge day: top up to par in whole packs
               const need = Math.max(0, par - onHand);
               const packs = Math.ceil(need / item.pack[1]);
               if (packs > 0) {
@@ -298,7 +299,7 @@ export async function seedDemo(): Promise<void> {
           if (item.expiry && onHand > 0) {
             // Milk at the hotel kitchen: a big lot close to its date, to show the expiry warning.
             const nearly = item.sku === "FD-MILK" && lk === "hotelKitchen";
-            lots.push({ itemId, locationId: loc[lk].id, lotCode: `B${addDays(today, -3).replace(/-/g, "")}`, expiresOn: addDays(today, nearly ? 2 : Math.max(2, Math.round(item.expiry * 0.7))), qty: onHand });
+            lots.push({ itemId, locationId: loc[lk].id, lotCode: `B${addDays(today, -3).replace(/-/g, "")}`, expiresOn: addDays(today, nearly ? 2 : Math.max(2, item.expiry - 1)), qty: onHand });
           }
         }
         // Central warehouse holds back-up stock of dry goods and drinks (some of it spare).
@@ -316,7 +317,7 @@ export async function seedDemo(): Promise<void> {
       const redHorse = itemRows.find((r) => r.sku === "BV-RDHR")!;
       const rhLevel = levels.find((l) => l.itemId === redHorse.id && l.locationId === loc.beachBar.id)!;
       const rhExpected = Number(rhLevel.onHand);
-      const rhCounted = Math.max(0, Math.round(rhExpected - 70));
+      const rhCounted = Math.max(0, Math.round(rhExpected - Math.max(120, rhExpected * 0.4)));
       const countDay = addDays(today, -1);
       const [count] = await tx
         .insert(stockCountsTable)
