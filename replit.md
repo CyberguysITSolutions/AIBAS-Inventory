@@ -18,5 +18,12 @@ Multi-company, multi-property inventory with AI, part of the AIBAS Suite by Cybe
 ## Secrets
 See `.env.example`.
 
+## Run on Replit
+- The `AIBAS Inventory` preview serves the React/Vite app at `/`; the `API Server` service handles `/api`.
+- Replit provides `DATABASE_URL`. Initialize a new development database with `pnpm --filter @workspace/db run push`.
+- ACP sign-in needs `APP_URL`, `ACP_URL`, `SSO_INVENTORY_CLIENT_SECRET`, and `SESSION_SECRET`. The signed company-provisioning API also needs `INVENTORY_PLATFORM_SECRET`.
+- Store credentials in Replit Secrets. Keep development and production `APP_URL` values separate, and register each matching `/api/auth/callback` URL with ACP.
+- Check the workspace with `pnpm run typecheck`.
+
 ## Tests
 `DATABASE_URL=<throwaway db> pnpm --filter @workspace/api-server test` (push the schema first).
