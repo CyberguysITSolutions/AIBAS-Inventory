@@ -1,0 +1,875 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: GXI International — Customer Web Portal API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: customer
+    description: Customer portal operations
+  - name: sales
+    description: Sales rep portal operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /customer/me:
+    get:
+      operationId: getCustomerProfile
+      tags: [customer]
+      summary: Current customer profile
+      description: Returns the logged-in customer company, its primary sales rep (POC), and account settings.
+      responses:
+        "200":
+          description: Customer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerProfile"
+
+  /customer/dashboard:
+    get:
+      operationId: getDashboardSummary
+      tags: [customer]
+      summary: Dashboard summary
+      description: Aggregate counts and recent activity for the customer dashboard.
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /customer/catalog:
+    get:
+      operationId: listCatalog
+      tags: [customer]
+      summary: GXI product catalog
+      description: GXI catalog products with current GXI warehouse availability and pricing.
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Catalog products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogProduct"
+
+  /customer/orders:
+    get:
+      operationId: listOrders
+      tags: [customer]
+      summary: Order history
+      description: List the customer's orders, most recent first.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderSummary"
+    post:
+      operationId: createOrder
+      tags: [customer]
+      summary: Place an order
+      description: Place a new order for the customer company.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderInput"
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /customer/orders/{id}:
+    get:
+      operationId: getOrder
+      tags: [customer]
+      summary: Order detail
+      description: Full detail for a single order, including line items and shipment.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /customer/shipments:
+    get:
+      operationId: listShipments
+      tags: [customer]
+      summary: Shipment tracker
+      description: Shipments for the customer's orders with tracking events.
+      responses:
+        "200":
+          description: Shipments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Shipment"
+
+  /customer/suggestions:
+    get:
+      operationId: listSuggestions
+      tags: [customer]
+      summary: Suggested purchases
+      description: AI-style suggested reorders based on the customer's stock levels and order history.
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Suggestion"
+
+  /customer/inventory:
+    get:
+      operationId: listCustomerInventory
+      tags: [customer]
+      summary: Customer stock levels
+      description: The customer's own per-product stock levels, reorder thresholds, and auto-renew flags.
+      responses:
+        "200":
+          description: Customer inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomerInventoryItem"
+
+  /customer/inventory/{id}:
+    patch:
+      operationId: updateCustomerInventory
+      tags: [customer]
+      summary: Update stock item settings
+      description: Update the reorder threshold and auto-renew flag for a customer inventory item.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InventoryUpdate"
+      responses:
+        "200":
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerInventoryItem"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /customer/settings:
+    patch:
+      operationId: updateCustomerSettings
+      tags: [customer]
+      summary: Update account settings
+      description: Update company-level auto-reorder preferences.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsUpdate"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerProfile"
+
+  /customer/tickets:
+    get:
+      operationId: listTickets
+      tags: [customer]
+      summary: Support tickets
+      description: List the customer's support tickets, most recent first.
+      responses:
+        "200":
+          description: Tickets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ticket"
+    post:
+      operationId: createTicket
+      tags: [customer]
+      summary: Submit a support ticket
+      description: Open a new support ticket for the customer company.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketInput"
+      responses:
+        "201":
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /customer/tickets/{id}:
+    get:
+      operationId: getTicket
+      tags: [customer]
+      summary: Ticket detail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ticket detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /sales/me:
+    get:
+      operationId: getSalesProfile
+      tags: [sales]
+      summary: Current sales rep profile
+      description: Returns the logged-in sales rep, their territory, and headline stats.
+      responses:
+        "200":
+          description: Sales rep profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesProfile"
+
+  /sales/dashboard:
+    get:
+      operationId: getSalesDashboard
+      tags: [sales]
+      summary: Sales dashboard summary
+      description: Aggregate counts and recent activity across the rep's assigned customers.
+      responses:
+        "200":
+          description: Sales dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesDashboard"
+
+  /sales/catalog:
+    get:
+      operationId: listSalesCatalog
+      tags: [sales]
+      summary: GXI product catalog
+      description: GXI catalog products with current GXI warehouse availability and pricing, for building customer orders.
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Catalog products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogProduct"
+
+  /sales/customers:
+    get:
+      operationId: listSalesCustomers
+      tags: [sales]
+      summary: Assigned customers
+      description: List the customers assigned to the rep with location, primary contact, and headline counts.
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Assigned customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SalesCustomerSummary"
+
+  /sales/customers/{id}:
+    get:
+      operationId: getSalesCustomer
+      tags: [sales]
+      summary: Customer detail
+      description: Full detail for one assigned customer including contacts, location, orders, low-stock items, and tickets.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Customer detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesCustomerDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /sales/customers/{id}/orders:
+    post:
+      operationId: createSalesOrder
+      tags: [sales]
+      summary: Create an order for a customer
+      description: Create an order on behalf of an assigned customer. Use type "suggested" for a pushed reorder or "manual" for a rep-placed order.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderInput"
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /sales/alerts:
+    get:
+      operationId: listSalesAlerts
+      tags: [sales]
+      summary: Low-stock alerts
+      description: Low-stock items across all of the rep's assigned customers, most urgent first.
+      responses:
+        "200":
+          description: Low-stock alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SalesAlert"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    SalesRep:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: ["string", "null"] }
+        phone: { type: ["string", "null"] }
+        title: { type: ["string", "null"] }
+
+    Contact:
+      type: object
+      required: [id, name, isPrimary]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        title: { type: ["string", "null"] }
+        email: { type: ["string", "null"] }
+        phone: { type: ["string", "null"] }
+        isPrimary: { type: boolean }
+
+    CustomerProfile:
+      type: object
+      required: [id, name, autoReorder]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        licenseNumber: { type: ["string", "null"] }
+        addressLine1: { type: ["string", "null"] }
+        addressLine2: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        province: { type: ["string", "null"] }
+        postalCode: { type: ["string", "null"] }
+        country: { type: ["string", "null"] }
+        phone: { type: ["string", "null"] }
+        email: { type: ["string", "null"] }
+        district: { type: ["string", "null"] }
+        autoReorder: { type: boolean }
+        reorderThreshold: { type: ["number", "null"] }
+        primaryRep:
+          oneOf:
+            - $ref: "#/components/schemas/SalesRep"
+            - type: "null"
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Contact"
+
+    ActivityItem:
+      type: object
+      required: [id, type, title, timestamp]
+      properties:
+        id: { type: string }
+        type: { type: string }
+        title: { type: string }
+        detail: { type: ["string", "null"] }
+        timestamp: { type: string, format: date-time }
+
+    DashboardSummary:
+      type: object
+      required:
+        - openOrders
+        - inTransitShipments
+        - lowStockItems
+        - suggestionsCount
+        - openTickets
+        - totalSpend
+        - recentActivity
+      properties:
+        openOrders: { type: integer }
+        inTransitShipments: { type: integer }
+        lowStockItems: { type: integer }
+        suggestionsCount: { type: integer }
+        openTickets: { type: integer }
+        totalSpend: { type: number }
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityItem"
+
+    CatalogProduct:
+      type: object
+      required: [id, sku, name, unitPrice, availability, requiresCold]
+      properties:
+        id: { type: string }
+        sku: { type: string }
+        name: { type: string }
+        description: { type: ["string", "null"] }
+        category: { type: ["string", "null"] }
+        unitOfMeasure: { type: ["string", "null"] }
+        unitPrice: { type: number }
+        requiresCold: { type: boolean }
+        availability:
+          type: string
+          enum: [in_stock, low_stock, out_of_stock]
+        quantityAvailable: { type: number }
+
+    OrderItem:
+      type: object
+      required: [id, productId, productName, quantity, unitPrice, lineTotal]
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        productName: { type: string }
+        sku: { type: ["string", "null"] }
+        quantity: { type: number }
+        unitPrice: { type: number }
+        lineTotal: { type: number }
+
+    OrderSummary:
+      type: object
+      required: [id, orderNumber, status, type, total, itemCount, createdAt]
+      properties:
+        id: { type: string }
+        orderNumber: { type: string }
+        status:
+          type: string
+          enum: [pending, confirmed, processing, shipped, delivered, cancelled]
+        type:
+          type: string
+          enum: [manual, suggested, auto_reorder]
+        total: { type: number }
+        itemCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    OrderDetail:
+      type: object
+      required: [id, orderNumber, status, type, subtotal, tax, total, items, createdAt]
+      properties:
+        id: { type: string }
+        orderNumber: { type: string }
+        status:
+          type: string
+          enum: [pending, confirmed, processing, shipped, delivered, cancelled]
+        type:
+          type: string
+          enum: [manual, suggested, auto_reorder]
+        subtotal: { type: number }
+        tax: { type: number }
+        total: { type: number }
+        notes: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+        shippedAt: { type: ["string", "null"], format: date-time }
+        deliveredAt: { type: ["string", "null"], format: date-time }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItem"
+        shipment:
+          oneOf:
+            - $ref: "#/components/schemas/Shipment"
+            - type: "null"
+
+    OrderInputItem:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: string }
+        quantity: { type: number, minimum: 1 }
+
+    OrderInput:
+      type: object
+      required: [items]
+      properties:
+        notes: { type: string }
+        type:
+          type: string
+          enum: [manual, suggested]
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderInputItem"
+
+    TrackingEvent:
+      type: object
+      required: [timestamp, status]
+      properties:
+        timestamp: { type: string, format: date-time }
+        location: { type: ["string", "null"] }
+        status: { type: string }
+
+    Shipment:
+      type: object
+      required: [id, orderId, orderNumber, status]
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        orderNumber: { type: string }
+        trackingNumber: { type: ["string", "null"] }
+        carrier: { type: ["string", "null"] }
+        status:
+          type: string
+          enum: [pending, picked_up, in_transit, out_for_delivery, delivered, exception]
+        estimatedDelivery: { type: ["string", "null"], format: date-time }
+        actualDelivery: { type: ["string", "null"], format: date-time }
+        trackingEvents:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackingEvent"
+
+    Suggestion:
+      type: object
+      required: [productId, sku, productName, suggestedQuantity, reason, unitPrice]
+      properties:
+        productId: { type: string }
+        sku: { type: string }
+        productName: { type: string }
+        currentStock: { type: ["number", "null"] }
+        reorderThreshold: { type: ["number", "null"] }
+        suggestedQuantity: { type: number }
+        reason: { type: string }
+        unitPrice: { type: number }
+
+    CustomerInventoryItem:
+      type: object
+      required: [id, productId, sku, productName, quantityOnHand, autoReorder]
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        sku: { type: string }
+        productName: { type: string }
+        category: { type: ["string", "null"] }
+        unitOfMeasure: { type: ["string", "null"] }
+        quantityOnHand: { type: number }
+        reorderThreshold: { type: ["number", "null"] }
+        autoReorder: { type: boolean }
+        lastUpdatedAt: { type: ["string", "null"], format: date-time }
+
+    InventoryUpdate:
+      type: object
+      properties:
+        reorderThreshold: { type: number }
+        autoReorder: { type: boolean }
+
+    SettingsUpdate:
+      type: object
+      properties:
+        autoReorder: { type: boolean }
+        reorderThreshold: { type: number }
+
+    Ticket:
+      type: object
+      required: [id, ticketNumber, subject, priority, status, createdAt]
+      properties:
+        id: { type: string }
+        ticketNumber: { type: string }
+        subject: { type: string }
+        description: { type: ["string", "null"] }
+        category: { type: ["string", "null"] }
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+        status:
+          type: string
+          enum: [open, in_progress, waiting, resolved, closed]
+        resolution: { type: ["string", "null"] }
+        externalUrl: { type: ["string", "null"] }
+        aibasHandled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        resolvedAt: { type: ["string", "null"], format: date-time }
+
+    TicketInput:
+      type: object
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 500 }
+        description: { type: string }
+        category: { type: string, maxLength: 100 }
+        priority:
+          type: string
+          enum: [low, normal, high, urgent]
+
+    SalesProfile:
+      type: object
+      required: [id, name, customerCount]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: ["string", "null"] }
+        phone: { type: ["string", "null"] }
+        title: { type: ["string", "null"] }
+        district: { type: ["string", "null"] }
+        customerCount: { type: integer }
+
+    SalesDashboard:
+      type: object
+      required:
+        - customerCount
+        - openOrders
+        - lowStockAlerts
+        - openTickets
+        - monthRevenue
+        - recentActivity
+      properties:
+        customerCount: { type: integer }
+        openOrders: { type: integer }
+        lowStockAlerts: { type: integer }
+        openTickets: { type: integer }
+        monthRevenue: { type: number }
+        recentActivity:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityItem"
+
+    SalesCustomerSummary:
+      type: object
+      required: [id, name, openOrders, lowStockCount, openTickets, totalSpend]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        licenseNumber: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        province: { type: ["string", "null"] }
+        district: { type: ["string", "null"] }
+        phone: { type: ["string", "null"] }
+        email: { type: ["string", "null"] }
+        primaryContact:
+          oneOf:
+            - $ref: "#/components/schemas/Contact"
+            - type: "null"
+        openOrders: { type: integer }
+        lowStockCount: { type: integer }
+        openTickets: { type: integer }
+        totalSpend: { type: number }
+
+    SalesCustomerDetail:
+      type: object
+      required: [id, name, autoReorder, contacts, orders, lowStockItems, tickets]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        licenseNumber: { type: ["string", "null"] }
+        addressLine1: { type: ["string", "null"] }
+        addressLine2: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        province: { type: ["string", "null"] }
+        postalCode: { type: ["string", "null"] }
+        country: { type: ["string", "null"] }
+        phone: { type: ["string", "null"] }
+        email: { type: ["string", "null"] }
+        district: { type: ["string", "null"] }
+        autoReorder: { type: boolean }
+        reorderThreshold: { type: ["number", "null"] }
+        totalSpend: { type: number }
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Contact"
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderSummary"
+        lowStockItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerInventoryItem"
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+
+    SalesAlert:
+      type: object
+      required: [companyId, companyName, productId, productName, quantityOnHand, autoReorder]
+      properties:
+        companyId: { type: string }
+        companyName: { type: string }
+        city: { type: ["string", "null"] }
+        province: { type: ["string", "null"] }
+        productId: { type: string }
+        sku: { type: ["string", "null"] }
+        productName: { type: string }
+        category: { type: ["string", "null"] }
+        quantityOnHand: { type: number }
+        reorderThreshold: { type: ["number", "null"] }
+        autoReorder: { type: boolean }
