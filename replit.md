@@ -24,6 +24,8 @@ See `.env.example`.
 - ACP sign-in needs `APP_URL`, `ACP_URL`, `SSO_INVENTORY_CLIENT_SECRET`, and `SESSION_SECRET`. The signed company-provisioning API also needs `INVENTORY_PLATFORM_SECRET`.
 - Store credentials in Replit Secrets. Keep development and production `APP_URL` values separate, and register each matching `/api/auth/callback` URL with ACP.
 - Without ACP credentials, the development preview uses `DEV_LOGIN=true` and the `Replit Preview Test Company`. Sign in as `owner@demo.test`, leave Company tenant ID blank, then choose the test company. It includes two demo properties, two storage locations, four sample items, and opening stock. This development-only route is disabled in production.
+- `SEED_DEMO=true` loads the demo company "Isla Demo Resort Group" (tenant `5eed0000-0000-4000-8000-00000000d3e0`): 4 properties, ~80 items, 10 weeks of history, a weekly barge, events. It loads once; a platform admin can pick it from the company list.
+- AI suggestions (reorders, transfers, expiry, unusual activity) are computed in code and need no AI service. The Ask box needs Replit's OpenAI integration (`AI_INTEGRATIONS_OPENAI_*`) or `OPENAI_API_KEY`; calls are capped per company per month (Settings).
 - Check the workspace with `pnpm run typecheck`.
 
 ## Tests

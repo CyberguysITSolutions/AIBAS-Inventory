@@ -10,6 +10,8 @@ export interface Config {
   seedDemo: boolean;
   /** Development only: sign in without ACP (never honoured in production). */
   devLogin: boolean;
+  /** OpenAI-compatible endpoint for the Ask box (Replit AI Integrations or OpenAI). */
+  ai: { baseUrl: string; apiKey: string; model: string } | null;
 }
 
 function trimSlash(value: string): string {
@@ -40,7 +42,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     production,
     seedDemo: env["SEED_DEMO"] === "true",
     devLogin: !production && env["DEV_LOGIN"] === "true",
+    ai: aiConfig(env),
   };
+}
+
+function aiConfig(env: NodeJS.ProcessEnv): Config["ai"] {
+  const baseUrl = env["AI_INTEGRATIONS_OPENAI_BASE_URL"] || env["OPENAI_BASE_URL"] || (env["OPENAI_API_KEY"] ? "https://api.openai.com/v1" : "");
+  const apiKey = env["AI_INTEGRATIONS_OPENAI_API_KEY"] || env["OPENAI_API_KEY"] || "";
+  if (!baseUrl || !apiKey) return null;
+  return { baseUrl: trimSlash(baseUrl), apiKey, model: env["AI_MODEL"] || "gpt-4o-mini" };
 }
 
 export const config = loadConfig();

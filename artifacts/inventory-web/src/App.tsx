@@ -16,6 +16,12 @@ import SetupItems from "@/pages/setup-items";
 import SetupSuppliers from "@/pages/setup-suppliers";
 import SetupPlanning from "@/pages/setup-planning";
 import { AdminAudit, AdminSettings, AdminUsers } from "@/pages/admin";
+import Receive from "@/pages/receive";
+import Insights from "@/pages/insights";
+import ImportPage from "@/pages/import";
+import { NewPurchaseOrder, PurchaseOrderDetail, PurchaseOrderList } from "@/pages/purchase-orders";
+import { NewTransfer, TransferDetail, TransferList } from "@/pages/transfers";
+import { CountDetail, CountList } from "@/pages/counts";
 import NotFound from "@/pages/not-found";
 
 function AppRoutes() {
@@ -25,6 +31,17 @@ function AppRoutes() {
       <Route path="/stock" component={Stock} />
       <Route path="/issue" component={Issue} />
       <Route path="/adjust" component={Adjust} />
+      <Route path="/receive" component={Receive} />
+      <Route path="/purchase-orders" component={PurchaseOrderList} />
+      <Route path="/purchase-orders/new" component={NewPurchaseOrder} />
+      <Route path="/purchase-orders/:id" component={PurchaseOrderDetail} />
+      <Route path="/transfers" component={TransferList} />
+      <Route path="/transfers/new" component={NewTransfer} />
+      <Route path="/transfers/:id" component={TransferDetail} />
+      <Route path="/counts" component={CountList} />
+      <Route path="/counts/:id" component={CountDetail} />
+      <Route path="/insights" component={Insights} />
+      <Route path="/setup/import" component={ImportPage} />
       <Route path="/setup/properties" component={SetupProperties} />
       <Route path="/setup/items" component={SetupItems} />
       <Route path="/setup/suppliers" component={SetupSuppliers} />
