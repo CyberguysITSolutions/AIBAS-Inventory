@@ -136,6 +136,17 @@ test("the database itself hides other companies' rows (no app filter involved)",
   await assert.rejects(withTenant(TENANT_B, () => db.insert(itemsTable).values({ tenantId: TENANT_A, sku: "X", name: "X" })));
 });
 
+test("request code can't read sessions or edit the ledger and audit log", async () => {
+  const { db, withTenant, sessionsTable, stockMovementsTable, auditLogTable } = await import("@workspace/db");
+  const { sql } = await import("drizzle-orm");
+  const denied = (e: { message?: string; cause?: { message?: string } }) => /permission denied|does not exist/.test(`${e.cause?.message ?? ""} ${e.message ?? ""}`);
+  await assert.rejects(withTenant(TENANT_A, () => db.select().from(sessionsTable)), denied);
+  await assert.rejects(withTenant(TENANT_A, () => db.update(stockMovementsTable).set({ qty: 0 })), denied);
+  await assert.rejects(withTenant(TENANT_A, () => db.delete(stockMovementsTable)), denied);
+  await assert.rejects(withTenant(TENANT_A, () => db.delete(auditLogTable)), denied);
+  await assert.rejects(withTenant(TENANT_A, () => db.execute(sql`SELECT * FROM __drizzle_migrations`)), denied);
+});
+
 test("roles are enforced on the server", async () => {
   const viewer = await new Client(base).login("viewer@a.test", TENANT_A, "viewer");
   assert.equal((await viewer.post("/properties", { name: "Spa" })).status, 403);

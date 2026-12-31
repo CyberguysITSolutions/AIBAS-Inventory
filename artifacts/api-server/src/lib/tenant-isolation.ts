@@ -2,6 +2,11 @@
  * Startup: switch on row-level security for every tenant table, then check it
  * really is on before serving anything (the same approach as AIBAS Ops).
  *
+ * Policies apply TO PUBLIC (see lib/db/src/schema/_tenant.ts): the tenant
+ * role is limited by them, and the database owner is exempt as table owner.
+ * The check below also confirms the tables don't FORCE row-level security,
+ * which would lock the owner out of startup and platform work.
+ *
  * Safe to run on every start (every statement is idempotent) and from several
  * instances at once (advisory lock). It also repairs drift: drizzle-kit push
  * creates the declared policies without their rule and resets column
@@ -32,20 +37,37 @@ async function applyPolicies(client: PoolClient, tables: string[]): Promise<void
       END IF;
     END $$`);
   await client.query(`GRANT ${TENANT_ROLE} TO CURRENT_USER`);
-  await client.query(`GRANT USAGE ON SCHEMA public TO ${TENANT_ROLE}`);
-  await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${TENANT_ROLE}`);
-  await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${TENANT_ROLE}`);
+  // Privileges go to PUBLIC (which the tenant role inherits), never to the role by name,
+  // so a database copy (dev → production) never refers to a role that may not exist there.
+  // Every tenant table is still filtered by its policy; non-tenant tables are revoked below.
+  await client.query(`GRANT USAGE ON SCHEMA public TO PUBLIC`);
+  await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO PUBLIC`);
+  await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO PUBLIC`);
+  // Remove any grants an earlier version made to the role by name.
+  await client.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${TENANT_ROLE}`);
+  await client.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ${TENANT_ROLE}`);
+  await client.query(`REVOKE ALL ON SCHEMA public FROM ${TENANT_ROLE}`);
   for (const table of SYSTEM_TABLES) {
-    await client.query(`REVOKE ALL ON "${table}" FROM ${TENANT_ROLE}`).catch(() => undefined);
+    await client.query(`REVOKE ALL ON "${table}" FROM PUBLIC`).catch(() => undefined);
   }
-  // The ledger is append-only for request code: no edits or deletes.
-  await client.query(`REVOKE UPDATE, DELETE ON stock_movements, audit_log FROM ${TENANT_ROLE}`);
+  // Tables without a tenant_id (e.g. Drizzle's own bookkeeping) aren't for request code.
+  const { rows: other } = await client.query<{ table_name: string }>(
+    `SELECT table_name FROM information_schema.tables
+      WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
+        AND table_name <> 'tenants' AND NOT (table_name = ANY($1::text[]))`,
+    [tables],
+  );
+  for (const { table_name } of other) {
+    await client.query(`REVOKE ALL ON "${table_name.replace(/"/g, "")}" FROM PUBLIC`);
+  }
+  // The ledger and audit log are append-only for request code: no edits or deletes.
+  await client.query(`REVOKE UPDATE, DELETE ON stock_movements, audit_log FROM PUBLIC`);
   for (const table of tables) {
     const t = `"${table.replace(/"/g, "")}"`;
     await client.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
     await client.query(`DROP POLICY IF EXISTS tenant_isolation ON ${t}`);
     await client.query(
-      `CREATE POLICY tenant_isolation ON ${t} AS PERMISSIVE FOR ALL TO ${TENANT_ROLE}
+      `CREATE POLICY tenant_isolation ON ${t} AS PERMISSIVE FOR ALL TO PUBLIC
          USING (tenant_id = ${CURRENT}) WITH CHECK (tenant_id = ${CURRENT})`,
     );
     await client.query(`ALTER TABLE ${t} ALTER COLUMN tenant_id SET DEFAULT ${CURRENT}`);
@@ -53,7 +75,7 @@ async function applyPolicies(client: PoolClient, tables: string[]): Promise<void
   await client.query(`ALTER TABLE tenants ENABLE ROW LEVEL SECURITY`);
   await client.query(`DROP POLICY IF EXISTS own_tenant ON tenants`);
   await client.query(
-    `CREATE POLICY own_tenant ON tenants AS PERMISSIVE FOR ALL TO ${TENANT_ROLE}
+    `CREATE POLICY own_tenant ON tenants AS PERMISSIVE FOR ALL TO PUBLIC
        USING (id = ${CURRENT}) WITH CHECK (id = ${CURRENT})`,
   );
 }
