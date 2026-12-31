@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgPolicy, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
-import { createdAt, id, tenantIdColumn, tenantPolicy, tenantRole, updatedAt } from "./_tenant";
+import { createdAt, id, tenantIdColumn, tenantPolicy, updatedAt } from "./_tenant";
 
 /** Company settings, stored as JSON on the tenant. */
 export interface TenantSettings {
@@ -39,7 +39,7 @@ export const tenantsTable = pgTable(
   },
   (t) => [
     unique("tenants_slug_unique").on(t.slug),
-    pgPolicy("own_tenant", { as: "permissive", for: "all", to: tenantRole }),
+    pgPolicy("own_tenant", { as: "permissive", for: "all" }),
   ],
 );
 

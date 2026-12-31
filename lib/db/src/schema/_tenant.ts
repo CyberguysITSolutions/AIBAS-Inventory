@@ -15,6 +15,7 @@ export const TENANT_ROLE_NAME = "aibas_inventory_tenant";
 export const TENANT_SETTING_NAME = "aibas.tenant_id";
 
 // Created by `pnpm --filter @workspace/db run push` (scripts/ensure-role.mjs) and by the API server at startup.
+// Not referenced by any policy, so database copies don't depend on it existing.
 export const tenantRole = pgRole(TENANT_ROLE_NAME).existing();
 
 /** The request's company, from the setting the database session carries. */
@@ -22,7 +23,14 @@ export const CURRENT_TENANT = sql`NULLIF(current_setting('aibas.tenant_id'::text
 
 export const tenantIdColumn = () => text("tenant_id").notNull().default(CURRENT_TENANT);
 
-export const tenantPolicy = () => pgPolicy("tenant_isolation", { as: "permissive", for: "all", to: tenantRole });
+/**
+ * The policy applies to every role (PUBLIC) rather than naming the tenant role,
+ * so copying the database (e.g. Replit publishing dev → production) never fails
+ * on a role that doesn't exist yet. The database owner (startup, platform API)
+ * is exempt from row-level security as table owner; request code runs as the
+ * tenant role, which the policy limits to one company.
+ */
+export const tenantPolicy = () => pgPolicy("tenant_isolation", { as: "permissive", for: "all" });
 
 export const id = () => uuid("id").primaryKey().defaultRandom();
 export const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
