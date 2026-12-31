@@ -26,6 +26,7 @@ channel = "stable-25_05"
 
 [userenv.development]
 APP_URL = "https://499d9d2b-69b9-46cd-84b2-b10ff4daf569-00-3b63s2qmp1g81.janeway.replit.dev"
+DEV_LOGIN = "true"
 
 [userenv.shared]
 ACP_URL = "https://aibas-suite-control.replit.app/"

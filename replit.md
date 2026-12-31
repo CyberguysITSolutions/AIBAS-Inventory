@@ -23,6 +23,7 @@ See `.env.example`.
 - Replit provides `DATABASE_URL`. Initialize a new development database with `pnpm --filter @workspace/db run push`.
 - ACP sign-in needs `APP_URL`, `ACP_URL`, `SSO_INVENTORY_CLIENT_SECRET`, and `SESSION_SECRET`. The signed company-provisioning API also needs `INVENTORY_PLATFORM_SECRET`.
 - Store credentials in Replit Secrets. Keep development and production `APP_URL` values separate, and register each matching `/api/auth/callback` URL with ACP.
+- Without ACP credentials, the development preview uses `DEV_LOGIN=true` and the `Replit Preview Test Company`. Sign in as `owner@demo.test`, leave Company tenant ID blank, then choose the test company. This development-only route is disabled in production.
 - Check the workspace with `pnpm run typecheck`.
 
 ## Tests
